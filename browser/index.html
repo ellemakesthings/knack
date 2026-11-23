@@ -1,0 +1,1859 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Knack</title>
+<meta name="description" content="Knack: a word toy, made by hand. Roll the dice, meet a word, use it in a sentence.">
+<meta name="theme-color" content="#D9C4A0">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Knack">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta property="og:title" content="Knack">
+<meta property="og:description" content="A word toy, made by hand. Roll the dice, meet a word, use it in a sentence.">
+<meta property="og:image" content="icons/icon-512.png">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23D9C4A0'/%3E%3Cpath d='M9 10l44 -3 3 47 -46 3z' fill='%23DB3A26'/%3E%3Ctext x='32' y='46' font-family='Georgia,serif' font-weight='900' font-size='38' text-anchor='middle' fill='%23FFFCF3'%3EK%3C/text%3E%3C/svg%3E">
+<link href="fonts.css" rel="stylesheet">
+<style>
+  /* Knack: built on Pitchboard 04 (Hand Cut / Paper / Playful).
+     Kraft ground, primaries as cut paper, Caprasimo for Cooper Black, Caveat for the hand.
+     One light, top left, so every shadow falls down and right. */
+  :root {
+    --bg: #D9C4A0;
+    --ui: #3A2C1E;
+    --acc: #DB3A26;
+    --paper: #FFFCF3;
+    --shadow: rgba(40, 26, 12, .38);
+    --fiber: .55;
+    --pos: #DB3A26;
+    --lift: drop-shadow(0 .008em 0 rgba(40, 26, 12, .22)) drop-shadow(.026em .05em .03em var(--shadow));
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body {
+    background: var(--bg);
+    color: var(--ui);
+    font-family: Caveat, cursive;
+    overflow: hidden;
+    display: grid;
+    place-items: center;
+    transition: background-color .45s ease, color .45s ease;
+  }
+  /* paper fiber over everything, like the kraft multiply layer in the kit */
+  body::after {
+    content: '';
+    position: fixed; inset: 0;
+    background: url(assets/fiber.png) 0 0 / 384px;
+    mix-blend-mode: multiply;
+    opacity: var(--fiber);
+    pointer-events: none;
+    z-index: 10;
+    transition: opacity .45s ease;
+  }
+
+  #stage {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    margin-bottom: 150px;
+    opacity: 0;
+    transition: opacity .3s ease;
+  }
+  #stage.ready { opacity: 1; }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  #word {
+    position: relative;
+    isolation: isolate;
+    display: flex;
+    align-items: flex-end;
+    white-space: pre;
+    perspective: 900px;
+    font-size: max(48px, min(14vw, 22vh, 220px));
+    line-height: 1;
+    user-select: none;
+    cursor: pointer;
+  }
+
+  /* each letter: .ch moves (the vibe), .pc is the piece of paper (the technique) */
+  .ch {
+    position: relative;
+    display: inline-block;
+    transform-origin: 50% 100%;
+    will-change: transform;
+    filter: var(--lift);
+  }
+  .ch.sp { width: 0.26em; filter: none; }
+  .pc {
+    position: relative;
+    display: inline-block;
+    transform: rotate(var(--r, 0deg));
+    color: var(--p);
+  }
+
+  /* 01 snips: scissor-cut chips, straight edges */
+  .t-snips .pc, .t-ransom .pc, .t-torn .pc, .t-taped .pc {
+    background: var(--p);
+    color: var(--i);
+    padding: .04em .1em .02em;
+    margin: 0 .015em;
+    clip-path: var(--clip);
+  }
+  /* 02 ransom: every letter from a different magazine */
+  .t-ransom .pc { padding: .06em .09em .03em; }
+  /* 03 torn: fuzzy torn chips */
+  .t-torn .ch { filter: url(#torn) var(--lift); }
+  /* 04 taped: magazine cutouts held down with masking tape */
+  .t-taped .ch::after {
+    content: '';
+    position: absolute;
+    left: 18%; width: 64%;
+    top: -.06em; height: .2em;
+    background: url(assets/tape.png) center / cover;
+    opacity: .82;
+    transform: rotate(var(--tr, 0deg));
+    box-shadow: 0 .01em .02em rgba(40, 26, 12, .15);
+  }
+  /* 05 sticker: the letter itself is the cut paper, with a white margin */
+  .t-sticker .ch { filter: url(#rough) var(--lift); }
+  .t-sticker .pc {
+    -webkit-text-stroke: .13em var(--paper);
+    paint-order: stroke fill;
+    margin: 0 .03em;
+  }
+  /* 06 layered: nested construction paper */
+  .t-layered .ch { filter: url(#rough) var(--lift); }
+  .t-layered .pc {
+    text-shadow: .035em .035em 0 var(--p2), .07em .07em 0 var(--p3);
+    margin-right: .05em;
+  }
+  /* 07 strip: the word sits on one torn strip of paper */
+  .stripwrap {
+    position: absolute;
+    left: -.22em; right: -.22em; top: .1em; bottom: -.08em;
+    z-index: -1;
+    filter: var(--lift);
+    transform-origin: 0 50%;
+  }
+  .strip {
+    width: 100%; height: 100%;
+    background: var(--sp);
+    clip-path: var(--sclip);
+    transform: rotate(-1.2deg);
+  }
+  .t-strip .ch { filter: none; }
+  .t-strip .pc { color: var(--i); }
+  /* 08 pastel: chalky, streaky tooth */
+  .t-pastel .ch { filter: none; }
+  .t-pastel .pc { filter: url(#chalk); }
+  /* 09 punched: hole-punched dots */
+  .t-punched .pc {
+    color: transparent;
+    background: radial-gradient(circle, var(--p) 0 44%, transparent 47%) 0 0 / .075em .075em;
+    -webkit-background-clip: text;
+    background-clip: text;
+  }
+  /* 10 crumpled: folded, faceted print */
+  .t-crumpled .pc {
+    color: transparent;
+    background:
+      linear-gradient(var(--a1), rgba(255,255,255,.30) 0 24%, rgba(0,0,0,0) 24% 41%, rgba(0,0,0,.20) 41% 56%, rgba(255,255,255,.16) 56% 72%, rgba(0,0,0,.12) 72%),
+      linear-gradient(var(--a2), rgba(0,0,0,.14) 0 33%, rgba(0,0,0,0) 33% 63%, rgba(255,255,255,.20) 63%),
+      var(--p);
+    -webkit-background-clip: text;
+    background-clip: text;
+  }
+  /* Chrome sometimes fails to paint clipped text that is itself rotated, so a crumpled
+     or punched letter would vanish. The tilt goes on the wrapper instead. */
+  .t-crumpled .pc, .t-punched .pc { transform: none; }
+  .t-crumpled .ch, .t-punched .ch { rotate: var(--cr, 0deg); }
+
+  /* the definition: handwritten straight onto the ground, like marker on kraft */
+  #def {
+    position: relative;
+    max-width: min(30em, calc(100vw - 40px));
+    text-align: center;
+    font: 600 clamp(24px, 2.8vw, 40px)/1.12 Caveat, cursive;
+    color: var(--ui);
+    transform: rotate(-1.2deg);
+    text-wrap: balance;
+  }
+  #def:empty { display: none; }
+  #def .ink { display: inline-block; }
+  #def em {
+    font-style: normal;
+    font-weight: 700;
+    color: var(--pos);
+    margin-right: .3em;
+  }
+  #defwrap { position: relative; display: flex; justify-content: center; margin-top: 2.6vh; }
+
+  /* use it in a sentence: a handwritten blank under the definition */
+  #practice {
+    position: relative;
+    width: min(26em, calc(100vw - 48px));
+    margin-top: 3vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    font-family: Caveat, cursive;
+  }
+  #practice[hidden] { display: none; }
+  #sent {
+    display: block;
+    width: 100%;
+    margin: 0;
+    padding: .05em .4em .12em;
+    resize: none;
+    overflow: hidden;
+    background: transparent;
+    border: 0;
+    border-bottom: 2px dashed color-mix(in srgb, var(--ui) 40%, transparent);
+    border-radius: 0;
+    color: var(--ui);
+    caret-color: var(--pos);
+    font: 600 clamp(22px, 2.3vw, 31px)/1.2 Caveat, cursive;
+    text-align: center;
+    outline: none;
+    -webkit-user-select: text;
+    user-select: text;
+    transition: border-color .2s ease;
+  }
+  #sent::placeholder { color: var(--ui); opacity: .42; }
+  #sent:focus { border-bottom-style: solid; border-bottom-color: color-mix(in srgb, var(--ui) 65%, transparent); }
+  #prow {
+    display: flex;
+    gap: .9em;
+    align-items: baseline;
+    justify-content: center;
+    min-height: 1.5em;
+    margin-top: .4em;
+    font: 600 clamp(18px, 1.7vw, 22px)/1.2 Caveat, cursive;
+  }
+  #nudge { color: var(--pos); font-weight: 700; }
+  #nudge:empty { display: none; }
+  #exbtn {
+    padding: 0;
+    background: none;
+    border: 0;
+    color: var(--ui);
+    opacity: .62;
+    font: inherit;
+    text-decoration: underline dotted;
+    text-underline-offset: .22em;
+    cursor: pointer;
+    transition: opacity .2s;
+  }
+  #exbtn:hover, #exbtn:focus-visible { opacity: 1; outline: none; }
+  #exbtn[hidden] { display: none; }
+  #example {
+    margin-top: .25em;
+    max-width: 100%;
+    text-align: center;
+    text-wrap: balance;
+    color: var(--ui);
+    font: 600 clamp(20px, 2vw, 26px)/1.18 Caveat, cursive;
+  }
+  #example:empty { display: none; }
+  #example em { font-style: normal; font-weight: 700; color: var(--pos); margin-right: .3em; }
+  #example .ink { display: inline-block; }
+  /* the rubber stamp */
+  #stamp {
+    position: absolute;
+    left: 100%; top: -.35em;
+    margin-left: .5em;
+    padding: .32em .55em .26em;
+    font: 700 19px/1 "Courier Prime", monospace;
+    letter-spacing: .1em;
+    text-transform: uppercase;
+    color: var(--pos);
+    border: 3px solid var(--pos);
+    border-radius: 5px;
+    outline: 1.5px solid var(--pos);
+    outline-offset: 2px;
+    transform: rotate(-11deg);
+    filter: url(#rough);
+    opacity: .9;
+    pointer-events: none;
+    white-space: nowrap;
+  }
+  #stamp[hidden] { display: none; }
+  @media (max-width: 760px) {   /* no room beside the line: tuck it under the right end */
+    #stamp { left: auto; right: -.2em; top: calc(100% - 1.9em); margin-left: 0; font-size: 16px; }
+    #prow { justify-content: flex-start; padding-left: .4em; }
+  }
+  /* typing on a phone: the dice step aside and the stage clears the keyboard */
+  #dice { transition: opacity .25s ease; }
+  body.typing #dice { opacity: 0; pointer-events: none; }
+  body.typing #dice .hit { pointer-events: none; }
+  body.typing #stage { margin-bottom: calc(var(--kb, 0px) + 24px); }
+
+  /* favorites: a paper star, bottom of the kit's sunshine */
+  #favbar {
+    --ink: #F4C430;
+    position: fixed;
+    top: calc(16px + env(safe-area-inset-top, 0px));
+    left: 16px;
+    display: flex;
+    align-items: center;
+    z-index: 20;
+  }
+  #favtab, .favtab {
+    position: absolute; inset: 2px -2px 2px -4px;
+    background: var(--paper);
+    clip-path: polygon(2% 6%, 40% 0, 97% 4%, 100% 50%, 96% 96%, 55% 100%, 3% 94%, 0 48%);
+    transform: rotate(-2.5deg);
+    filter: drop-shadow(1px 2px 1px rgba(40, 26, 12, .28));
+    pointer-events: none;
+    z-index: -1;
+  }
+  #favbar { isolation: isolate; padding: 0 6px 0 2px; }
+  #favbar > button { color: #3A2C1E; }
+  #fav, #favmenu {
+    display: grid;
+    place-items: center;
+    padding: 0;
+    background: none;
+    border: 0;
+    color: var(--ui);
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+  }
+  #fav:focus, #favmenu:focus { outline: none; }
+  #fav { width: 44px; height: 44px; }
+  #fav svg { width: 24px; height: 24px; overflow: visible; transition: transform .3s cubic-bezier(.3,1.5,.5,1); }
+  #fav path {
+    fill: transparent;
+    stroke: #3A2C1E;
+    stroke-width: 1.7;
+    stroke-linejoin: round;
+    opacity: .8;
+    transition: fill .25s ease, stroke .45s ease, opacity .2s ease;
+  }
+  #fav:hover path { opacity: .95; }
+  #fav.on svg { transform: rotate(-10deg) scale(1.08); }
+  #fav.on path { fill: #DB3A26; stroke: #DB3A26; opacity: 1; }
+  #fav[hidden] { visibility: hidden; display: grid !important; }
+  .navbtn {
+    display: grid; place-items: center;
+    width: 40px; height: 44px;
+    padding: 0; border: 0; background: none;
+    color: #3A2C1E;
+    cursor: pointer;
+    opacity: .8;
+    transition: opacity .2s, transform .2s;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .navbtn:hover { opacity: 1; transform: translateY(-1px); }
+  .navbtn svg { width: 24px; height: 24px; }
+  .navbtn:focus { outline: none; }
+  .navbtn:focus-visible { outline: 2px solid #DB3A26; outline-offset: -4px; }
+
+  /* ---------- views: home (landing) · play (the toy) · dict (your dictionary) ---------- */
+  ::view-transition-old(root) { animation: vt-out .22s cubic-bezier(.4,0,1,1) both; }
+  ::view-transition-new(root) { animation: vt-in .32s cubic-bezier(.2,.8,.3,1) both; }
+  @keyframes vt-out { to { opacity: 0; transform: translateY(-10px) scale(.99); } }
+  @keyframes vt-in { from { opacity: 0; transform: translateY(14px) scale(.99); } }
+  .view { display: none; }
+  body[data-view="home"] #home, body[data-view="dict"] #dict { display: block; }
+  body:not([data-view="play"]) #stage, body:not([data-view="play"]) #favbar { display: none; }
+  body[data-view="dict"] #dice { display: none; }
+
+  /* paper buttons, cut from the kit palette */
+  .chipbtn {
+    position: relative;
+    padding: .62em 1.15em .58em;
+    border: 0;
+    background: var(--cb, #DB3A26);
+    color: var(--ct, #FFFCF3);
+    font: 400 clamp(18px, 1.6vw, 22px)/1 Caprasimo, serif;
+    clip-path: polygon(1.5% 6%, 30% 0, 72% 4%, 98.5% 1%, 100% 52%, 97.5% 96%, 64% 100%, 22% 95.5%, 0 100%, .8% 44%);
+    transform: rotate(var(--cr, -1.5deg));
+    cursor: pointer;
+    transition: transform .2s cubic-bezier(.3,1.5,.5,1);
+    -webkit-tap-highlight-color: transparent;
+  }
+  .chipwrap { display: inline-block; filter: var(--lift); font-size: 16px; }
+  .chipbtn:hover { transform: rotate(var(--cr, -1.5deg)) translateY(-2px) scale(1.03); }
+  .chipbtn:active { transform: rotate(var(--cr, -1.5deg)) scale(.97); }
+  .chipbtn:focus { outline: none; }
+  .chipbtn:focus-visible { box-shadow: inset 0 0 0 3px #F4C430; }
+  .chipbtn small { font: 700 .9em/1 Caveat, cursive; color: #DB3A26; margin-left: .4em; }
+  .chipbtn small:empty { display: none; }
+  .chipbtn.paper { --cb: #FFFCF3; --ct: #3A2C1E; --cr: 1.2deg; }
+
+  /* ---------- home ---------- */
+  #home {
+    position: fixed; inset: 0;
+    z-index: 6;
+    pointer-events: none;
+    padding: calc(28px + env(safe-area-inset-top, 0px)) 24px 190px;
+    overflow: hidden;
+  }
+  #home .hero {
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+  }
+  #home .hero > * { pointer-events: auto; }
+  #htitle {
+    margin: 0;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    align-items: flex-end;
+    row-gap: .08em;
+    font: 400 clamp(84px, 17vw, 210px)/1 Caprasimo, serif;
+    perspective: 900px;
+  }
+  #htitle .gap { width: .3em; }
+  #htitle .grp { display: flex; align-items: flex-end; white-space: nowrap; }
+  .tag {
+    margin: .7em 0 0;
+    font: 600 clamp(24px, 2.6vw, 36px)/1.1 Caveat, cursive;
+    color: var(--ui);
+    transform: rotate(-1.5deg);
+  }
+  /* the name hiding inside the word: ver·nac·ular */
+  .nac { display: inline-flex; gap: .05em; margin: 0 .05em; vertical-align: -.06em; filter: drop-shadow(.03em .05em .02em rgba(40, 26, 12, .32)); }
+  .nac i {
+    display: inline-block;
+    padding: .1em .14em .05em;
+    font: 400 .86em/1 Caprasimo, serif;
+    font-style: normal;
+    color: #FFFCF3;
+    background: var(--c);
+    clip-path: polygon(4% 6%, 50% 0, 96% 5%, 100% 52%, 95% 96%, 48% 100%, 3% 94%, 0 46%);
+    transform: rotate(var(--r));
+  }
+  .how {
+    list-style: none;
+    margin: 4.5vh 0 0;
+    padding: 0;
+    display: flex;
+    gap: clamp(14px, 3vw, 44px);
+    font: 600 clamp(19px, 1.8vw, 25px)/1.15 Caveat, cursive;
+    color: var(--ui);
+  }
+  .how li { display: flex; align-items: center; gap: .45em; }
+  .how b {
+    display: inline-grid;
+    place-items: center;
+    width: 1.55em; height: 1.55em;
+    font: 400 .8em/1 Caprasimo, serif;
+    color: #FFFCF3;
+    background: var(--n);
+    clip-path: polygon(4% 8%, 52% 0, 96% 6%, 100% 55%, 92% 96%, 40% 100%, 3% 92%, 0 44%);
+    transform: rotate(var(--nr));
+  }
+  .how small { display: block; font-size: .78em; opacity: .65; }
+  .how .apponly { display: none; }
+  html.app .how .apponly { display: block; }
+  .ctas { margin-top: 5vh; display: flex; gap: 18px; flex-wrap: wrap; justify-content: center; }
+  #hstats { margin: 2.2vh 0 0; font: 600 clamp(17px, 1.6vw, 21px)/1.2 Caveat, cursive; color: var(--ui); opacity: .7; }
+  #hstats:empty { display: none; }
+  @media (max-width: 640px) {
+    .how { flex-direction: column; align-items: flex-start; gap: 10px; }
+    #htitle { font-size: 14.5vw; }
+    #home { padding-bottom: 170px; }
+  }
+
+  /* ---------- the dictionary ---------- */
+  #dict {
+    position: fixed; inset: 0;
+    z-index: 6;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior: contain;
+    background: #D9C4A0;
+    padding: calc(76px + env(safe-area-inset-top, 0px)) 16px calc(60px + env(safe-area-inset-bottom, 0px));
+  }
+  .dtopbar { position: fixed; top: 0; left: 0; right: 0; height: calc(64px + env(safe-area-inset-top, 0px)); background: #D9C4A0; z-index: 7; }
+  #dictnav { position: fixed; top: calc(16px + env(safe-area-inset-top, 0px)); left: 16px; display: flex; z-index: 8; isolation: isolate; padding: 0 6px 0 2px; }
+  #dictnav .navbtn { color: #3A2C1E; }
+  .book { position: relative; max-width: 1060px; margin: 0 auto; }
+  .dhead { text-align: center; margin-bottom: 26px; color: #3A2C1E; }
+  .dhead h2 { margin: 0; font: 400 clamp(34px, 5.4vw, 72px)/1 Caprasimo, serif; letter-spacing: -.01em; }
+  .dhead h2 span { display: block; font-size: .5em; letter-spacing: .02em; color: #DB3A26; margin-bottom: .15em; }
+  .dsub { margin: .35em 0 0; font: 600 clamp(20px, 2vw, 27px)/1.1 Caveat, cursive; transform: rotate(-1deg); }
+  .meter {
+    position: relative;
+    width: min(520px, 100%);
+    height: 22px;
+    margin: 22px auto 0;
+    background: rgba(58, 44, 30, .1);
+    clip-path: polygon(0 12%, 25% 0, 50% 10%, 75% 2%, 100% 10%, 100% 90%, 75% 100%, 50% 88%, 25% 98%, 0 90%);
+  }
+  .meter i {
+    position: absolute; inset: 0 auto 0 0;
+    background: #DB3A26;
+    clip-path: var(--tclip);
+    transition: width .9s cubic-bezier(.2,.8,.3,1);
+  }
+  #dstat { margin: 10px 0 0; font: 600 clamp(18px, 1.7vw, 22px)/1.25 Caveat, cursive; }
+  #dstat b { font-weight: 700; color: #DB3A26; }
+  .dfilters { margin-top: 16px; display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; }
+  .dfilters button {
+    padding: .3em .8em .34em;
+    border: 0;
+    background: rgba(255, 252, 243, .55);
+    color: #3A2C1E;
+    font: 700 19px/1 Caveat, cursive;
+    clip-path: polygon(3% 8%, 50% 0, 97% 6%, 100% 50%, 96% 94%, 50% 100%, 2% 92%, 0 50%);
+    cursor: pointer;
+  }
+  .dfilters button[aria-selected="true"] { background: #3A2C1E; color: #FFFCF3; }
+  .dfilters button:focus { outline: none; }
+  .dfilters button:focus-visible { box-shadow: inset 0 0 0 2px #DB3A26; }
+  /* the page itself */
+  .sheet {
+    position: relative;
+    background: #FFFCF3;
+    padding: clamp(22px, 4vw, 54px) clamp(18px, 4.5vw, 64px) clamp(30px, 5vw, 60px);
+    margin-right: 46px;
+    filter: drop-shadow(3px 6px 0 rgba(40, 26, 12, .12)) drop-shadow(8px 18px 24px rgba(40, 26, 12, .22));
+    clip-path: polygon(0 0, 100% 0, 100% 100%, 0 100%);
+    color: #2A2118;
+  }
+  .lgroup { columns: 2; column-gap: clamp(28px, 4vw, 56px); column-rule: 1px solid rgba(58, 44, 30, .12); }
+  .letter {
+    break-inside: avoid;
+    break-after: avoid;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin: 22px 0 10px;
+  }
+  .letter:first-child { margin-top: 0; }
+  .letter b {
+    display: inline-grid;
+    place-items: center;
+    width: 1.5em; height: 1.5em;
+    font: 400 30px/1 Caprasimo, serif;
+    color: #FFFCF3;
+    background: var(--lc);
+    clip-path: polygon(3% 6%, 48% 0, 97% 5%, 100% 50%, 95% 97%, 50% 100%, 4% 94%, 0 46%);
+    transform: rotate(var(--lr));
+  }
+  .letter span { flex: 1; height: 0; border-top: 1.5px dashed rgba(58, 44, 30, .25); }
+  .letter small { font: 700 16px/1 Caveat, cursive; opacity: .55; }
+  .entry {
+    break-inside: avoid;
+    margin: 0 0 .7em;
+    padding: .1em .2em;
+    font: 400 16px/1.38 Georgia, "Times New Roman", serif;
+    cursor: pointer;
+    border-radius: 3px;
+    transition: background .15s;
+  }
+  .entry:hover, .entry:focus-visible { background: rgba(244, 196, 48, .22); outline: none; }
+  .entry h3 { display: inline; margin: 0 .3em 0 0; font: 400 1.2em/1 Caprasimo, serif; color: #2A2118; }
+  .entry em { font-style: italic; color: #DB3A26; margin-right: .3em; }
+  .entry .star { color: #DB3A26; font-size: .8em; margin-left: .15em; vertical-align: .25em; }
+  .entry .mine {
+    display: block;
+    margin-top: .15em;
+    padding-left: .9em;
+    border-left: 2px solid rgba(46, 106, 209, .35);
+    font: 600 1.18em/1.15 Caveat, cursive;
+    color: #2E6AD1;
+  }
+  .entry .used {
+    display: inline-block;
+    margin-left: .45em;
+    padding: .12em .32em .08em;
+    font: 700 10px/1 "Courier Prime", monospace;
+    letter-spacing: .1em;
+    text-transform: uppercase;
+    color: #DB3A26;
+    border: 1.5px solid #DB3A26;
+    border-radius: 3px;
+    transform: rotate(-6deg) translateY(-.1em);
+    vertical-align: .15em;
+  }
+  .entry.unmet { margin-bottom: .3em; }
+  .entry.unmet h3 { color: rgba(58, 44, 30, .2); font-size: 1.1em; }
+  .entry.unmet:hover h3, .entry.unmet:focus-visible h3 { color: rgba(58, 44, 30, .5); }
+  .dempty { columns: 1; text-align: center; font: 600 22px/1.3 Caveat, cursive; padding: 30px 0; }
+  /* cut-paper thumb index, like the notches in a real dictionary */
+  .thumbs {
+    position: sticky;
+    top: 16px;
+    float: right;
+    width: 40px;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    z-index: 2;
+  }
+  .thumbs button {
+    height: 26px;
+    border: 0;
+    padding: 0;
+    background: var(--tc);
+    color: #FFFCF3;
+    font: 400 14px/1 Caprasimo, serif;
+    clip-path: polygon(0 4%, 92% 0, 100% 50%, 92% 100%, 0 96%);
+    cursor: pointer;
+    filter: drop-shadow(1px 1px 0 rgba(40, 26, 12, .2));
+    transition: transform .15s;
+  }
+  .thumbs button:hover { transform: translateX(3px); }
+  .thumbs button:disabled { opacity: .25; cursor: default; transform: none; }
+  @media (max-width: 760px) {
+    .lgroup { columns: 1; }
+    .sheet { margin-right: 0; }
+    .thumbs {
+      float: none;
+      position: sticky;
+      top: calc(-16px + env(safe-area-inset-top, 0px));
+      width: auto;
+      flex-direction: row;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 3px;
+      margin: 0 0 12px;
+      padding: 8px 0;
+      background: #D9C4A0;
+      z-index: 2;
+    }
+    .thumbs button { width: calc((100% - 12 * 3px) / 13); height: 24px; clip-path: polygon(0 0, 100% 0, 100% 88%, 50% 100%, 0 88%); }
+  }
+
+  /* dice: tall canvas for hop headroom, but only the bottom is clickable */
+  #dice {
+    position: fixed;
+    left: 50%;
+    bottom: calc(6px + env(safe-area-inset-bottom, 0px));
+    transform: translateX(-50%);
+    width: 300px;
+    height: 420px;
+    padding: 0;
+    background: none;
+    border: 0;
+    pointer-events: none;
+    z-index: 5;
+    -webkit-tap-highlight-color: transparent;
+  }
+  #dice:focus, #dice:focus-visible { outline: none; }
+  #dice canvas { width: 100%; height: 100%; display: block; }
+  @media (max-width: 600px) {
+    #word { font-size: max(40px, min(17vw, 20vh)); }
+    .t-snips .pc, .t-ransom .pc, .t-torn .pc, .t-taped .pc { padding: .03em .06em .01em; margin: 0 .005em; }
+    #stage { margin-bottom: 80px; }
+    #def { font-size: 22px; max-width: min(20em, calc(100vw - 48px)); }
+    #dice { transform: translateX(-50%) scale(.78); transform-origin: 50% 100%; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    #stage, body, #def { transition: none; }
+  }
+  #dice .hit {
+    position: absolute;
+    left: 40px; right: 40px; bottom: 20px;
+    height: 150px;
+    pointer-events: auto;
+    cursor: pointer;
+  }
+  /* installed to a home screen: behave like an app, not a web page */
+  @media (display-mode: standalone) {
+    html, body { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; overscroll-behavior: none; }
+    input, textarea, [contenteditable] { -webkit-user-select: text; user-select: text; }
+    * { -webkit-tap-highlight-color: transparent; }
+  }
+</style>
+</head>
+<body>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <!-- hand-cut wobble on edges -->
+  <filter id="rough" x="-10%" y="-10%" width="120%" height="120%">
+    <feTurbulence type="fractalNoise" baseFrequency="0.04" numOctaves="3" seed="4"/>
+    <feDisplacementMap in="SourceGraphic" scale="5" xChannelSelector="R" yChannelSelector="G"/>
+  </filter>
+  <!-- torn: wobble the edge, then a fuzzy white paper core showing around it -->
+  <filter id="torn" x="-12%" y="-12%" width="124%" height="124%">
+    <feTurbulence type="fractalNoise" baseFrequency="0.04" numOctaves="3" seed="4" result="wob"/>
+    <feDisplacementMap in="SourceGraphic" in2="wob" scale="5" xChannelSelector="R" yChannelSelector="G" result="cut"/>
+    <feMorphology in="cut" operator="dilate" radius="1.6" result="grown"/>
+    <feTurbulence type="fractalNoise" baseFrequency="0.7" numOctaves="1" seed="9" result="fib"/>
+    <feDisplacementMap in="grown" in2="fib" scale="4.5" xChannelSelector="R" yChannelSelector="G" result="fuzz"/>
+    <feFlood flood-color="#FFFCF3"/>
+    <feComposite in2="fuzz" operator="in" result="fringe"/>
+    <feMerge><feMergeNode in="fringe"/><feMergeNode in="cut"/></feMerge>
+  </filter>
+  <!-- soft pastel: streaky tooth knocked out of the fill, smudgy edge -->
+  <filter id="chalk" x="-10%" y="-10%" width="120%" height="120%">
+    <feTurbulence type="fractalNoise" baseFrequency="0.035 0.9" numOctaves="2" seed="7" result="streak"/>
+    <feColorMatrix in="streak" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  3.4 0 0 0 -0.95" result="tooth"/>
+    <feComposite in="SourceGraphic" in2="tooth" operator="in" result="chalked"/>
+    <feTurbulence type="fractalNoise" baseFrequency="0.06" numOctaves="2" seed="2" result="wob"/>
+    <feDisplacementMap in="chalked" in2="wob" scale="7" xChannelSelector="R" yChannelSelector="G"/>
+  </filter>
+</svg>
+
+<div id="favbar">
+  <span id="favtab"></span>
+  <button class="navbtn" data-go="home" aria-label="Home">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"><path d="M4 11l8-6.5 8 6.5"/><path d="M6 9.5V19h4.5v-5h3v5H18V9.5"/></svg>
+  </button>
+  <button id="fav" aria-label="Add to favorites" aria-pressed="false">
+    <svg viewBox="0 0 24 24"><path d="M12 2.6l2.9 6.1 6.6.8-4.9 4.6 1.3 6.6L12 17.4l-5.9 3.3 1.3-6.6-4.9-4.6 6.6-.8z"/></svg>
+  </button>
+  <button class="navbtn" data-go="dict" aria-label="Your dictionary">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"><path d="M4 5.5C4 4.7 4.7 4 5.5 4H11v15H5.5c-.8 0-1.5.7-1.5 1.5z"/><path d="M20 5.5c0-.8-.7-1.5-1.5-1.5H13v15h5.5c.8 0 1.5.7 1.5 1.5z"/></svg>
+  </button>
+</div>
+
+<!-- home: the landing page -->
+<section id="home" class="view" aria-label="Knack">
+  <div class="hero">
+    <h1 id="htitle" aria-label="Knack"></h1>
+    <p class="tag" aria-label="a knack for the vernacular">a knack for the ver<span class="nac" aria-hidden="true"><i style="--c:#DB3A26;--r:-7deg">n</i><i style="--c:#2E6AD1;--r:5deg">a</i><i style="--c:#F4C430;--r:-3deg;color:#3A2C1E">c</i></span>ular</p>
+    <ol class="how">
+      <li><b style="--n:#DB3A26;--nr:-6deg">1</b><span>roll the dice<small class="apponly">or shake your phone</small></span></li>
+      <li><b style="--n:#2E6AD1;--nr:4deg">2</b><span>meet a new word</span></li>
+      <li><b style="--n:#F4C430;--nr:-3deg">3</b><span>use it in a sentence</span></li>
+    </ol>
+    <div class="ctas">
+      <span class="chipwrap"><button id="startbtn" class="chipbtn">start rolling</button></span>
+      <span class="chipwrap"><button class="chipbtn paper" data-go="dict">my dictionary<small id="hcount"></small></button></span>
+    </div>
+    <p id="hstats"></p>
+  </div>
+</section>
+
+<!-- your progress, printed as a dictionary -->
+<section id="dict" class="view" aria-label="Your dictionary">
+  <div class="dtopbar"></div>
+  <div id="dictnav">
+    <span class="favtab"></span>
+    <button class="navbtn" data-go="home" aria-label="Home">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"><path d="M4 11l8-6.5 8 6.5"/><path d="M6 9.5V19h4.5v-5h3v5H18V9.5"/></svg>
+    </button>
+    <button class="navbtn" data-go="play" aria-label="Back to rolling">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="3.5"/><circle cx="9" cy="9" r="1.2" fill="currentColor"/><circle cx="15" cy="15" r="1.2" fill="currentColor"/><circle cx="12" cy="12" r="1.2" fill="currentColor"/></svg>
+    </button>
+  </div>
+  <div class="book">
+    <header class="dhead">
+      <h2><span>the Knack</span>Dictionary</h2>
+      <p class="dsub">every word you've met, made your own</p>
+      <div class="meter" aria-hidden="true"><i></i></div>
+      <p id="dstat"></p>
+      <div class="dfilters" role="tablist" aria-label="Show">
+        <button role="tab" data-f="all" aria-selected="true">all words</button>
+        <button role="tab" data-f="met" aria-selected="false">met</button>
+        <button role="tab" data-f="used" aria-selected="false">used in a sentence</button>
+        <button role="tab" data-f="star" aria-selected="false">starred</button>
+      </div>
+    </header>
+    <nav class="thumbs" aria-label="Jump to letter"></nav>
+    <div class="sheet"><div id="entries"></div></div>
+  </div>
+</section>
+
+<div id="stage">
+  <div id="word" aria-hidden="true"></div>
+  <p id="said" class="sr" aria-live="polite"></p>
+  <div id="defwrap" aria-hidden="true"><div id="def"></div></div>
+  <div id="practice" hidden>
+    <textarea id="sent" rows="1" placeholder="use it in a sentence" enterkeyhint="done" autocomplete="off" autocapitalize="sentences" spellcheck="true" aria-label="Use the word in a sentence"></textarea>
+    <span id="stamp" hidden></span>
+    <div id="prow" aria-live="polite"><span id="nudge"></span><button id="exbtn" type="button">see an example</button></div>
+    <div id="example"></div>
+  </div>
+</div>
+
+<button id="dice" aria-label="Roll the dice"><canvas></canvas><span class="hit"></span></button>
+
+<script src="three.min.js"></script>
+<script src="sound.js"></script>
+<script src="dice.js"></script>
+<script src="words.js"></script>
+<script src="examples.js"></script>
+<script>
+// ---------- ingredients ----------
+// Five decks now: font, paper (colorway), sound, vibe (motion) and technique
+// (how the letters are made). Each one shuffles on its own.
+
+// chunky, friendly faces in the Cooper Black family of feeling; Caprasimo is the stand-in for Cooper itself
+const FONTS = [
+  { name: 'Caprasimo',   family: 'Caprasimo' },
+  { name: 'Bagel',       family: '"Bagel Fat One"' },
+  { name: 'Titan',       family: '"Titan One"' },
+  { name: 'Shrikhand',   family: 'Shrikhand' },
+  { name: 'Chango',      family: 'Chango' },
+  { name: 'Coiny',       family: 'Coiny' },
+  { name: 'Rammetto',    family: '"Rammetto One"' },
+  { name: 'Lilita',      family: '"Lilita One"' },
+  { name: 'Luckiest',    family: '"Luckiest Guy"' },
+  { name: 'Sniglet',     family: 'Sniglet', weight: 800 },
+  { name: 'Fredoka',     family: 'Fredoka', weight: 700 },
+  { name: 'DynaPuff',    family: 'DynaPuff', weight: 700 },
+  { name: 'Londrina',    family: '"Londrina Solid"', weight: 900 },
+  { name: 'Cherry Bomb', family: '"Cherry Bomb One"' },
+];
+
+// ransom letters each come from a different "magazine"
+const RANSOM_FONTS = [
+  { family: 'Caprasimo' }, { family: '"Abril Fatface"' }, { family: 'Rye' }, { family: '"Bowlby One"' },
+  { family: 'Limelight' }, { family: '"Courier Prime"', weight: 700 }, { family: '"Playfair Display"', weight: 900 },
+  { family: '"Titan One"' }, { family: '"Archivo Black"' }, { family: '"Bagel Fat One"' },
+];
+
+// the kit's palette: kraft, paper, tomato, crayon blue, sunshine, plus the
+// construction-paper extras from the layered-paper card (orange, navy) and the pastel tints
+const K = { kraft: '#D9C4A0', paper: '#FFFCF3', tomato: '#DB3A26', blue: '#2E6AD1', sun: '#F4C430',
+            orange: '#F08A24', navy: '#1F2F5C', ink: '#3A2C1E', news: '#E7E2D6',
+            pTomato: '#F3B3A6', pBlue: '#B5C8EE', pSun: '#F7DF92', pMint: '#BFDDBF' };
+
+// bg = the ground · ui = text/ink on it · papers = the cut colors, in order · fiber = grain strength
+const PAPERS = [
+  { name: 'Kraft',        bg: K.kraft,  ui: K.ink,   papers: [K.tomato, K.blue, K.sun, K.paper], fiber: .55 },
+  { name: 'Manila',       bg: '#E9D9A6', ui: K.ink,  papers: [K.blue, K.tomato, K.navy, K.paper], fiber: .5 },
+  { name: 'Paper',        bg: K.paper,  ui: K.ink,   papers: [K.tomato, K.sun, K.blue], fiber: .35 },
+  { name: 'Crayon Blue',  bg: K.blue,   ui: K.paper, papers: [K.sun, K.paper, K.tomato], fiber: .5 },
+  { name: 'Tomato',       bg: K.tomato, ui: K.paper, papers: [K.paper, K.sun, K.navy], fiber: .5 },
+  { name: 'Sunshine',     bg: K.sun,    ui: K.ink,   papers: [K.tomato, K.blue, K.paper], fiber: .45 },
+  { name: 'Pastel',       bg: '#6E5A40', ui: K.paper,   papers: [K.pTomato, K.pBlue, K.pSun, K.pMint], fiber: .55 },
+  { name: 'Navy',         bg: K.navy,   ui: K.paper, papers: [K.sun, K.tomato, K.paper, K.pBlue], fiber: .6 },
+  { name: 'Cardboard',    bg: '#BC9A6A', ui: '#2B1F14', papers: [K.paper, K.tomato, K.ink], fiber: .65 },
+  { name: 'Newsprint',    bg: K.news,   ui: '#1E1E1E', papers: ['#1E1E1E', K.tomato, K.paper], fiber: .4 },
+  { name: 'Orange Crate', bg: K.orange, ui: K.ink,   papers: [K.paper, K.blue, K.navy], fiber: .5 },
+  { name: 'Lunch Bag',    bg: '#CDB28A', ui: K.ink,  papers: [K.blue, K.sun, K.tomato, K.paper], fiber: .6 },
+];
+
+const TECHNIQUES = ['snips', 'ransom', 'torn', 'taped', 'sticker', 'layered', 'strip', 'pastel', 'punched', 'crumpled']
+  .map(name => ({ name }));
+
+const rnd = (a, b) => a + Math.random() * (b - a);
+
+// motion, from the original Knack (Glitch and Flicker swapped for Tape Down and Peel Up)
+const VIBES = [
+  { name: 'Tumble & Snap', dur: 1300, stagger: 90, hit: .58, frames(i) {
+    const dir = i % 2 ? 1 : -1, z = dir * rnd(110, 260), y = 360 * (1 + (i % 2));
+    return [
+      { transform: `translateY(-110vh) rotateY(${y}deg) rotateZ(${z}deg) scale(1,1)`, offset: 0, easing: 'cubic-bezier(.45,0,.9,.55)' },
+      { transform: 'translateY(0) rotateY(0) rotateZ(0) scale(.72,1.38)', offset: .58, easing: 'cubic-bezier(.2,.8,.3,1)' },
+      { transform: 'translateY(0) rotateY(0) rotateZ(0) scale(1.28,.7)', offset: .70, easing: 'cubic-bezier(.3,1.6,.5,1)' },
+      { transform: `translateY(-4%) rotateY(0) rotateZ(${-dir * 3}deg) scale(.94,1.08)`, offset: .84, easing: 'ease-out' },
+      { transform: 'translateY(0) rotateY(0) rotateZ(0) scale(1,1)', offset: 1 },
+    ];
+  }},
+  { name: 'Taffy Pull', dur: 1100, stagger: 70, hit: .68, frames() {
+    return [
+      { transform: 'scale(1.5,.04)', opacity: 0, offset: 0, easing: 'ease-out' },
+      { transform: 'scale(1.3,.12)', opacity: 1, offset: .12, easing: 'cubic-bezier(.5,0,.2,1)' },
+      { transform: 'scale(.62,1.75)', offset: .5, easing: 'cubic-bezier(.3,1.7,.5,1)' },
+      { transform: 'scale(1.18,.84)', offset: .68, easing: 'ease-in-out' },
+      { transform: 'scale(.95,1.06)', offset: .84, easing: 'ease-out' },
+      { transform: 'scale(1,1)', opacity: 1, offset: 1 },
+    ];
+  }},
+  { name: 'Pop', dur: 650, stagger: 60, hit: .12, frames() {
+    return [
+      { transform: 'scale(0)', offset: 0, easing: 'cubic-bezier(.2,.9,.3,1.4)' },
+      { transform: 'scale(1.3)', offset: .45, easing: 'ease-in-out' },
+      { transform: 'scale(.9)', offset: .72, easing: 'ease-in-out' },
+      { transform: 'scale(1)', offset: 1 },
+    ];
+  }},
+  { name: 'Stomp', dur: 750, stagger: 120, hit: .42, frames() {
+    return [
+      { transform: 'scale(3.2)', opacity: 0, offset: 0, easing: 'cubic-bezier(.6,0,.9,.4)' },
+      { transform: 'scale(3.2)', opacity: .2, offset: .05 },
+      { transform: 'scale(1.18,.78)', opacity: 1, offset: .42, easing: 'cubic-bezier(.3,1.5,.5,1)' },
+      { transform: 'scale(.96,1.05)', offset: .7, easing: 'ease-out' },
+      { transform: 'scale(1)', opacity: 1, offset: 1 },
+    ];
+  }},
+  { name: 'Scatter', dur: 1200, stagger: 35, hit: .68, frames() {
+    const x = rnd(-70, 70), y = rnd(-70, 70), r = rnd(-540, 540);
+    return [
+      { transform: `translate(${x}vw, ${y}vh) rotate(${r}deg) scale(.4)`, opacity: 0, offset: 0, easing: 'cubic-bezier(.2,.7,.2,1)' },
+      { opacity: 1, offset: .15 },
+      { transform: 'translate(0,0) rotate(-6deg) scale(1.08)', offset: .68, easing: 'cubic-bezier(.3,1.6,.5,1)' },
+      { transform: 'translate(0,0) rotate(0) scale(1)', opacity: 1, offset: 1 },
+    ];
+  }},
+  { name: 'Flip', dur: 950, stagger: 80, hit: .45, frames() {
+    return [
+      { transform: 'rotateX(-100deg)', opacity: 0, offset: 0, easing: 'cubic-bezier(.4,0,.7,.4)' },
+      { opacity: 1, offset: .2 },
+      { transform: 'rotateX(22deg)', offset: .45, easing: 'ease-in-out' },
+      { transform: 'rotateX(-10deg)', offset: .68, easing: 'ease-in-out' },
+      { transform: 'rotateX(0)', opacity: 1, offset: 1 },
+    ];
+  }},
+  { name: 'Jelly', dur: 1300, stagger: 60, hit: .12, frames() {
+    return [
+      { transform: 'scale(.2) skewX(0)', opacity: 0, offset: 0, easing: 'ease-out' },
+      { transform: 'scale(1.1,.9) skewX(-22deg)', opacity: 1, offset: .12 },
+      { transform: 'scale(.95,1.06) skewX(16deg)', offset: .3 },
+      { transform: 'scale(1.03,.97) skewX(-10deg)', offset: .48 },
+      { transform: 'scale(1) skewX(6deg)', offset: .64 },
+      { transform: 'scale(1) skewX(-3deg)', offset: .8 },
+      { transform: 'scale(1) skewX(0)', opacity: 1, offset: 1 },
+    ];
+  }},
+  { name: 'Rise', dur: 850, stagger: 55, hit: .55, frames() {
+    return [
+      { transform: 'translateY(90%) scaleY(1.3)', opacity: 0, offset: 0, easing: 'cubic-bezier(.2,.8,.3,1)' },
+      { transform: 'translateY(-14%) scaleY(1.08)', opacity: 1, offset: .55, easing: 'ease-in-out' },
+      { transform: 'translateY(3%) scaleY(.97)', offset: .78, easing: 'ease-out' },
+      { transform: 'translateY(0) scaleY(1)', opacity: 1, offset: 1 },
+    ];
+  }},
+  { name: 'Slot Machine', dur: 1000, stagger: 130, hit: .62, frames() {
+    return [
+      { transform: 'translateY(-260%) scaleY(1.7)', filter: 'blur(8px)', opacity: 0, offset: 0, easing: 'linear' },
+      { transform: 'translateY(-120%) scaleY(1.7)', filter: 'blur(8px)', opacity: 1, offset: .3, easing: 'cubic-bezier(.3,.6,.4,1)' },
+      { transform: 'translateY(10%) scaleY(.92)', filter: 'blur(0px)', offset: .62, easing: 'ease-in-out' },
+      { transform: 'translateY(-3%) scaleY(1.02)', filter: 'blur(0px)', offset: .8 },
+      { transform: 'translateY(0) scaleY(1)', filter: 'blur(0px)', opacity: 1, offset: 1 },
+    ];
+  }},
+  { name: 'Typewriter', dur: 420, stagger: 120, hit: .02, frames() {
+    const r = rnd(-3, 3), y = rnd(-3, 3);
+    return [
+      { transform: 'translateY(-10%) rotate(0deg)', opacity: 0, offset: 0 },
+      { transform: 'translateY(-10%) rotate(0deg)', opacity: 1, offset: .02, easing: 'cubic-bezier(.2,1.6,.4,1)' },
+      { transform: `translateY(${y}%) rotate(${r}deg)`, opacity: 1, offset: 1 },
+    ];
+  }},
+  { name: 'Swing', dur: 1300, stagger: 80, hit: .3, frames() {
+    const o = { transformOrigin: '50% 0%' };
+    return [
+      { ...o, transform: 'rotate(-100deg)', opacity: 0, offset: 0, easing: 'cubic-bezier(.5,0,.6,1)' },
+      { ...o, transform: 'rotate(28deg)', opacity: 1, offset: .3, easing: 'ease-in-out' },
+      { ...o, transform: 'rotate(-14deg)', offset: .5, easing: 'ease-in-out' },
+      { ...o, transform: 'rotate(7deg)', offset: .68, easing: 'ease-in-out' },
+      { ...o, transform: 'rotate(-3deg)', offset: .84, easing: 'ease-in-out' },
+      { ...o, transform: 'rotate(0deg)', opacity: 1, offset: 1 },
+    ];
+  }},
+  { name: 'Spin Up', dur: 900, stagger: 60, hit: .6, frames() {
+    const o = { transformOrigin: '50% 50%' };
+    return [
+      { ...o, transform: 'rotate(-540deg) scale(0)', offset: 0, easing: 'cubic-bezier(.2,.7,.3,1)' },
+      { ...o, transform: 'rotate(15deg) scale(1.15)', offset: .6, easing: 'ease-in-out' },
+      { ...o, transform: 'rotate(-5deg) scale(.97)', offset: .8 },
+      { ...o, transform: 'rotate(0deg) scale(1)', offset: 1 },
+    ];
+  }},
+  { name: 'Roll In', dur: 1100, stagger: 70, hit: .6, frames() {
+    const o = { transformOrigin: '50% 50%' };
+    return [
+      { ...o, transform: 'translateX(80vw) rotate(540deg)', offset: 0, easing: 'cubic-bezier(.2,.6,.3,1)' },
+      { ...o, transform: 'translateX(-6%) rotate(-12deg)', offset: .6, easing: 'ease-in-out' },
+      { ...o, transform: 'translateX(2%) rotate(4deg)', offset: .8 },
+      { ...o, transform: 'translateX(0) rotate(0deg)', offset: 1 },
+    ];
+  }},
+  { name: 'Bouncy Ball', dur: 1400, stagger: 80, hit: .35, frames() {
+    return [
+      { transform: 'translateY(-100vh) scale(1,1)', offset: 0, easing: 'cubic-bezier(.55,0,1,.45)' },
+      { transform: 'translateY(0) scale(1.2,.8)', offset: .35, easing: 'cubic-bezier(0,.55,.45,1)' },
+      { transform: 'translateY(-32%) scale(.95,1.05)', offset: .52, easing: 'cubic-bezier(.55,0,1,.45)' },
+      { transform: 'translateY(0) scale(1.1,.9)', offset: .67, easing: 'cubic-bezier(0,.55,.45,1)' },
+      { transform: 'translateY(-10%) scale(1,1)', offset: .78, easing: 'cubic-bezier(.55,0,1,.45)' },
+      { transform: 'translateY(0) scale(1.03,.97)', offset: .88 },
+      { transform: 'translateY(0) scale(1,1)', offset: 1 },
+    ];
+  }},
+  { name: 'Accordion', dur: 800, stagger: 50, hit: .5, frames() {
+    const o = { transformOrigin: '50% 50%' };
+    return [
+      { ...o, transform: 'scaleX(0)', opacity: 0, offset: 0, easing: 'cubic-bezier(.2,.8,.3,1)' },
+      { ...o, transform: 'scaleX(1.35)', opacity: 1, offset: .5, easing: 'ease-in-out' },
+      { ...o, transform: 'scaleX(.9)', offset: .7, easing: 'ease-in-out' },
+      { ...o, transform: 'scaleX(1.05)', offset: .85 },
+      { ...o, transform: 'scaleX(1)', opacity: 1, offset: 1 },
+    ];
+  }},
+  { name: 'Tape Down', dur: 900, stagger: 90, hit: .55, frames() {
+    const r = rnd(-25, 25), x = rnd(-20, 20);
+    return [
+      { transform: `translate(${x}%, -60%) rotate(${r}deg) scale(1.25)`, opacity: 0, offset: 0, easing: 'cubic-bezier(.3,0,.6,1)' },
+      { opacity: 1, offset: .2 },
+      { transform: 'translate(0,0) rotate(0deg) scale(.96)', offset: .55, easing: 'ease-out' },
+      { transform: 'translate(0,0) rotate(0deg) scale(1.02)', offset: .75 },
+      { transform: 'translate(0,0) rotate(0deg) scale(1)', opacity: 1, offset: 1 },
+    ];
+  }},
+  { name: 'Breeze', dur: 1500, stagger: 90, hit: .7, frames() {
+    return [
+      { transform: `translate(-60vw, ${rnd(-30, -8)}vh) rotate(-40deg) skewX(30deg)`, opacity: 0, offset: 0, easing: 'cubic-bezier(.25,.6,.3,1)' },
+      { opacity: 1, offset: .2 },
+      { transform: 'translate(0,0) rotate(6deg) skewX(-6deg)', offset: .7, easing: 'ease-in-out' },
+      { transform: 'translate(0,0) rotate(-2deg) skewX(2deg)', offset: .85, easing: 'ease-in-out' },
+      { transform: 'translate(0,0) rotate(0deg) skewX(0deg)', opacity: 1, offset: 1 },
+    ];
+  }},
+  { name: 'Heartbeat', dur: 1000, stagger: 60, hit: .2, frames() {
+    const o = { transformOrigin: '50% 50%' };
+    return [
+      { ...o, transform: 'scale(0)', offset: 0, easing: 'cubic-bezier(.3,1.4,.5,1)' },
+      { ...o, transform: 'scale(1.25)', offset: .2, easing: 'ease-in-out' },
+      { ...o, transform: 'scale(.95)', offset: .35, easing: 'cubic-bezier(.3,1.4,.5,1)' },
+      { ...o, transform: 'scale(1.15)', offset: .5, easing: 'ease-in-out' },
+      { ...o, transform: 'scale(.98)', offset: .7 },
+      { ...o, transform: 'scale(1)', offset: 1 },
+    ];
+  }},
+  { name: 'Rattle', dur: 900, stagger: 50, hit: .15, frames() {
+    return [
+      { transform: 'scale(.6) translateX(0) rotate(0deg)', opacity: 0, offset: 0 },
+      { transform: 'scale(1) translateX(0) rotate(0deg)', opacity: 1, offset: .15 },
+      { transform: 'scale(1) translateX(-8%) rotate(-6deg)', offset: .25 },
+      { transform: 'scale(1) translateX(7%) rotate(5deg)', offset: .35 },
+      { transform: 'scale(1) translateX(-5%) rotate(-3deg)', offset: .45 },
+      { transform: 'scale(1) translateX(4%) rotate(2deg)', offset: .55 },
+      { transform: 'scale(1) translateX(-2%) rotate(-1deg)', offset: .65 },
+      { transform: 'scale(1) translateX(1%) rotate(0deg)', offset: .75 },
+      { transform: 'scale(1) translateX(0) rotate(0deg)', opacity: 1, offset: 1 },
+    ];
+  }},
+  { name: 'Hop', dur: 900, stagger: 60, hit: .75, frames() {
+    return [
+      { transform: 'translateY(0) scale(1,0)', offset: 0, easing: 'ease-out' },
+      { transform: 'translateY(0) scale(1.2,.5)', offset: .15, easing: 'cubic-bezier(.2,.8,.4,1)' },
+      { transform: 'translateY(-70%) scale(.85,1.2)', offset: .45, easing: 'cubic-bezier(.6,0,.8,.4)' },
+      { transform: 'translateY(0) scale(1.25,.75)', offset: .75, easing: 'ease-out' },
+      { transform: 'translateY(0) scale(.95,1.05)', offset: .9 },
+      { transform: 'translateY(0) scale(1,1)', offset: 1 },
+    ];
+  }},
+  { name: 'Peel Up', dur: 1000, stagger: 70, hit: .5, frames() {
+    const o = { transformOrigin: '50% 100%' };
+    return [
+      { ...o, transform: 'rotateX(88deg)', opacity: 0, offset: 0, easing: 'cubic-bezier(.3,0,.6,1)' },
+      { ...o, opacity: 1, offset: .1 },
+      { ...o, transform: 'rotateX(-18deg)', offset: .5, easing: 'ease-in-out' },
+      { ...o, transform: 'rotateX(8deg)', offset: .72 },
+      { ...o, transform: 'rotateX(0deg)', opacity: 1, offset: 1 },
+    ];
+  }},
+  { name: 'Bloom', dur: 1100, stagger: 60, hit: .5, frames() {
+    const o = { transformOrigin: '50% 50%' };
+    return [
+      { ...o, transform: 'scale(0) rotate(-30deg)', filter: 'blur(20px)', opacity: 0, offset: 0, easing: 'cubic-bezier(.2,.8,.3,1)' },
+      { ...o, transform: 'scale(1.08) rotate(3deg)', filter: 'blur(0px)', opacity: 1, offset: .5, easing: 'ease-in-out' },
+      { ...o, transform: 'scale(.98) rotate(0deg)', filter: 'blur(0px)', offset: .75 },
+      { ...o, transform: 'scale(1) rotate(0deg)', filter: 'blur(0px)', opacity: 1, offset: 1 },
+    ];
+  }},
+  { name: 'Stand Up', dur: 1000, stagger: 80, hit: .5, frames() {
+    const o = { transformOrigin: '0% 100%' };
+    return [
+      { ...o, transform: 'rotate(-90deg)', opacity: 0, offset: 0, easing: 'cubic-bezier(.5,0,.7,.4)' },
+      { ...o, opacity: 1, offset: .1 },
+      { ...o, transform: 'rotate(8deg)', offset: .5, easing: 'ease-in-out' },
+      { ...o, transform: 'rotate(-3deg)', offset: .7 },
+      { ...o, transform: 'rotate(0deg)', opacity: 1, offset: 1 },
+    ];
+  }},
+  { name: 'Zipper', dur: 900, stagger: 45, hit: .6, frames(i) {
+    const d = i % 2 ? 1 : -1;
+    return [
+      { transform: `translateY(${d * 90}vh) scale(1,1)`, offset: 0, easing: 'cubic-bezier(.2,.7,.3,1)' },
+      { transform: `translateY(${-d * 8}%) scale(1.1,.9)`, offset: .6, easing: 'ease-in-out' },
+      { transform: 'translateY(0) scale(.97,1.03)', offset: .8 },
+      { transform: 'translateY(0) scale(1,1)', offset: 1 },
+    ];
+  }},
+  { name: 'Feather', dur: 2000, stagger: 110, hit: .85, frames() {
+    const x = rnd(-10, 10), e = 'ease-in-out';
+    return [
+      { transform: `translate(${x}vw, -70vh) rotate(-25deg)`, opacity: 0, offset: 0, easing: e },
+      { opacity: 1, offset: .15 },
+      { transform: 'translate(-4vw, -45vh) rotate(18deg)', offset: .3, easing: e },
+      { transform: 'translate(4vw, -22vh) rotate(-14deg)', offset: .5, easing: e },
+      { transform: 'translate(-2vw, -6vh) rotate(8deg)', offset: .7, easing: e },
+      { transform: 'translate(0, 0) rotate(-3deg)', offset: .85, easing: e },
+      { transform: 'translate(0, 0) rotate(0deg)', opacity: 1, offset: 1 },
+    ];
+  }},
+];
+
+const DECKS = { font: FONTS, color: PAPERS, sound: TypeSound.themes, vibe: VIBES, tech: TECHNIQUES };
+
+// ---------- state ----------
+// The look is five indexes into the decks above; the word is plain text.
+// Both live in the URL hash (#font-paper-sound-vibe-tech/Word.) so a screen is shareable.
+
+const word = document.getElementById('word');
+const input = { value: '' };
+const params = new URLSearchParams(location.search);
+const KEYS = ['font', 'color', 'sound', 'vibe', 'tech'];
+const state = { font: 0, color: 0, sound: 0, vibe: 0, tech: 0 };
+const titleCase = w => w[0].toUpperCase() + w.slice(1);
+const bare = text => text.replace(/[.!?,]+$/, '').trim().toLowerCase();
+
+// ---------- vocabulary deck ----------
+const DECK_KEY = 'knack.paper.deck.v1';
+const byWord = new Map(VOCAB.map(v => [v.word.toLowerCase(), v]));
+function newDeck() {
+  const order = VOCAB.map((_, i) => i);
+  for (let i = order.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [order[i], order[j]] = [order[j], order[i]];
+  }
+  return { order, pos: 0 };
+}
+let deck = (() => {
+  try {
+    const d = JSON.parse(localStorage.getItem(DECK_KEY));
+    const ok = d && Array.isArray(d.order) && d.order.length === VOCAB.length &&
+      d.pos >= 0 && d.pos < VOCAB.length && d.order.every(i => VOCAB[i]);
+    if (ok) return d;
+  } catch (e) {}
+  return newDeck();
+})();
+function saveDeck() { try { localStorage.setItem(DECK_KEY, JSON.stringify(deck)); } catch (e) {} }
+const display = v => titleCase(v.word) + '.';
+function currentWord() { return VOCAB[deck.order[deck.pos]]; }
+function nextWord() {
+  deck.pos++;
+  if (deck.pos >= deck.order.length) deck = newDeck();
+  saveDeck();
+  return currentWord();
+}
+function lookup(text) { return byWord.get(bare(text)); }
+input.value = display(currentWord());
+
+// every word you've been shown, so the dictionary survives the deck reshuffling
+const SEEN_KEY = 'knack.paper.seen.v1';
+let seen = (() => {
+  try {
+    const a = JSON.parse(localStorage.getItem(SEEN_KEY));
+    if (Array.isArray(a)) return new Set(a.filter(w => byWord.has(w)));
+  } catch (e) {}
+  // first run of this feature: seed from the words already dealt (not the one waiting on top)
+  return new Set(deck.order.slice(0, deck.pos).map(i => VOCAB[i].word.toLowerCase()));
+})();
+function markSeen(text) {
+  const k = bare(text);
+  if (!byWord.has(k) || seen.has(k)) return;
+  seen.add(k);
+  try { localStorage.setItem(SEEN_KEY, JSON.stringify([...seen])); } catch (e) {}
+}
+
+// ---------- favorites (the star) ----------
+const FAV_KEY = 'knack.paper.favorites.v1';
+const SENT_KEY = 'knack.paper.sentences.v1';   // { word: [{ text, at }] }
+let sentences = (() => {
+  try {
+    const o = JSON.parse(localStorage.getItem(SENT_KEY));
+    if (!o || typeof o !== 'object' || Array.isArray(o)) return {};
+    for (const k of Object.keys(o)) if (!Array.isArray(o[k])) delete o[k];
+    return o;
+  } catch (e) { return {}; }
+})();
+const favBtn = document.getElementById('fav');
+let favs = (() => {
+  try {
+    const f = JSON.parse(localStorage.getItem(FAV_KEY));
+    return Array.isArray(f) ? f.filter(x => x && typeof x.word === 'string' && x.word) : [];
+  } catch (e) { return []; }
+})();
+function isFav() { return favs.some(f => f.word.toLowerCase() === bare(input.value)); }
+function syncStar() {
+  const on = isFav();
+  favBtn.hidden = !bare(input.value);
+  favBtn.classList.toggle('on', on);
+  favBtn.setAttribute('aria-pressed', on);
+  favBtn.setAttribute('aria-label', on ? 'Remove from favorites' : 'Add to favorites');
+}
+favBtn.addEventListener('click', () => {
+  favBtn.blur();
+  const k = bare(input.value);
+  if (!k) return;
+  if (isFav()) favs = favs.filter(f => f.word.toLowerCase() !== k);
+  else {
+    const entry = lookup(input.value);
+    favs.push({ word: entry ? entry.word : k, pos: entry?.pos || '', def: entry?.def || '', look: { ...state }, at: new Date().toISOString() });
+    favBtn.animate([
+      { transform: 'scale(1) rotate(0deg)' },
+      { transform: 'scale(1.45) rotate(-18deg)', offset: .4 },
+      { transform: 'scale(.9) rotate(6deg)', offset: .7 },
+      { transform: 'scale(1) rotate(0deg)' },
+    ], { duration: 520, easing: 'cubic-bezier(.3,1.4,.5,1)' });
+  }
+  try { localStorage.setItem(FAV_KEY, JSON.stringify(favs)); } catch (e) {}
+  syncStar();
+});
+
+
+
+// ---------- URL hash ----------
+// #3-4-5-20-6/Howdy. = font-paper-sound-vibe-technique + the word
+function readHash() {
+  const m = location.hash.match(/^#(\d+)-(\d+)-(\d+)-(\d+)(?:-(\d+))?(?:\/(.*))?$/);
+  if (!m) return;
+  KEYS.forEach((k, j) => state[k] = (+(m[j + 1] || 0)) % DECKS[k].length);
+  if (m[6]) {
+    try { input.value = [...decodeURIComponent(m[6])].slice(0, 20).join(''); } catch (e) {}
+  }
+}
+function writeHash() {
+  history.replaceState(null, '', `#${KEYS.map(k => state[k]).join('-')}/${encodeURIComponent(input.value)}`);
+}
+// ?tech=pastel or ?paper=Navy pick a deck item by name (for checking frames)
+function readNames() {
+  const t = params.get('tech'), p = params.get('paper'), f = params.get('font');
+  if (t) { const i = TECHNIQUES.findIndex(x => x.name === t); if (i >= 0) state.tech = i; }
+  if (p) { const i = PAPERS.findIndex(x => x.name.toLowerCase() === p.toLowerCase()); if (i >= 0) state.color = i; }
+  if (f) { const i = FONTS.findIndex(x => x.name.toLowerCase() === f.toLowerCase()); if (i >= 0) state.font = i; }
+}
+
+// ---------- color helpers ----------
+function lum(hex) {
+  const n = parseInt(hex.slice(1), 16), c = [n >> 16, (n >> 8) & 255, n & 255].map(v => {
+    v /= 255; return v <= .03928 ? v / 12.92 : Math.pow((v + .055) / 1.055, 2.4);
+  });
+  return .2126 * c[0] + .7152 * c[1] + .0722 * c[2];
+}
+const contrast = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + .05) / (Math.min(x, y) + .05); };
+// the best ink for text sitting on paper color `p`
+function inkOn(p, pal) {
+  const options = [K.ink, K.paper, K.tomato, K.blue, K.navy, '#1E1E1E', ...pal.papers];
+  const good = options.filter(o => o !== p && contrast(o, p) >= 3.2);
+  return good.length ? good[Math.floor(Math.random() * Math.min(3, good.length))] : (lum(p) > .4 ? K.ink : K.paper);
+}
+// cut colors that actually show on this ground
+const visible = pal => pal.papers.filter(p => contrast(p, pal.bg) >= 1.35);
+
+// ---------- cut shapes ----------
+const pct = v => v.toFixed(1) + '%';
+// scissor cut: a rough quad-ish polygon, 1-2 extra corners
+function snipClip() {
+  const j = () => rnd(0, 7);
+  const pts = [[j(), j()], [rnd(35, 65), rnd(0, 4)], [100 - j(), j()], [100 - j(), rnd(40, 60)], [100 - j(), 100 - j()], [j(), 100 - j()]];
+  if (Math.random() < .5) pts.splice(3, 1);
+  if (Math.random() < .5) pts.splice(1, 1);
+  return `polygon(${pts.map(([x, y]) => pct(x) + ' ' + pct(y)).join(',')})`;
+}
+// torn: many little bites along every edge
+function tornClip(n = 9, d = 5) {
+  const pts = [];
+  for (let k = 0; k <= n; k++) pts.push([k / n * 100, rnd(0, d)]);
+  for (let k = 1; k <= n; k++) pts.push([100 - rnd(0, d), k / n * 100]);
+  for (let k = n - 1; k >= 0; k--) pts.push([k / n * 100, 100 - rnd(0, d)]);
+  for (let k = n - 1; k > 0; k--) pts.push([rnd(0, d), k / n * 100]);
+  return `polygon(${pts.map(([x, y]) => pct(x) + ' ' + pct(y)).join(',')})`;
+}
+// a long strip: torn top and bottom, cut ends
+function stripClip() {
+  const n = 40, pts = [];
+  for (let k = 0; k <= n; k++) pts.push([k / n * 100, rnd(0, 6) + (k % 7 === 0 ? rnd(0, 6) : 0)]);
+  pts.push([100 - rnd(0, 1.5), 55]);
+  for (let k = n; k >= 0; k--) pts.push([k / n * 100, 100 - rnd(0, 6) - (k % 5 === 0 ? rnd(0, 5) : 0)]);
+  pts.push([rnd(0, 1.5), 45]);
+  return `polygon(${pts.map(([x, y]) => pct(x) + ' ' + pct(y)).join(',')})`;
+}
+
+// ---------- apply ----------
+
+function applyLook() {
+  const f = FONTS[state.font], c = PAPERS[state.color], root = document.documentElement.style;
+  root.setProperty('--bg', c.bg);
+  root.setProperty('--ui', c.ui);
+  root.setProperty('--fiber', c.fiber);
+  root.setProperty('--shadow', lum(c.bg) < .12 ? 'rgba(0,0,0,.5)' : 'rgba(40,26,12,.38)');
+  word.style.fontFamily = `${f.family}, Caprasimo, system-ui, sans-serif`;
+  word.style.fontWeight = f.weight || 400;
+  const vis = visible(c);
+  Dice.setColors(vis[0] || K.paper, vis[1 % vis.length] || K.tomato, lum(vis[0] || K.paper) > .5 ? K.ink : K.paper);
+  const star = [K.sun, K.tomato, K.paper].find(s => contrast(s, c.bg) > 1.6);
+  root.setProperty('--pos', [K.tomato, K.sun, K.paper, K.blue, K.ink].find(x => contrast(x, c.bg) >= 2.4));
+  document.getElementById('favbar').style.setProperty('--ink', star);
+}
+
+function fit() {
+  word.style.fontSize = '';
+  const max = innerWidth * (innerWidth < 600 ? 0.93 : 0.88), w = word.scrollWidth;
+  if (w > max) word.style.fontSize = (parseFloat(getComputedStyle(word).fontSize) * max / w) + 'px';
+}
+
+let anims = [];
+function play() {
+  applyLook();
+  writeHash();
+  const v = VIBES[state.vibe], c = PAPERS[state.color], tech = TECHNIQUES[state.tech].name;
+  const chars = [...(input.value || ' ')];
+  const vis = visible(c), chipPal = c.papers;   // chips can match the ground (they still have a shadow)
+  word.className = 't-' + tech;
+  word.innerHTML = '';
+
+  // strip: one torn strip behind the whole word
+  let strip = null;
+  if (tech === 'strip') {
+    const sp = c.papers.find(p => p === K.paper) || vis[vis.length - 1] || K.paper;
+    strip = document.createElement('div');
+    strip.className = 'stripwrap';
+    strip.innerHTML = '<div class="strip"></div>';
+    strip.style.setProperty('--sp', sp);
+    strip.style.setProperty('--sclip', stripClip());
+    word.appendChild(strip);
+    word.style.setProperty('--strip-ink', inkOn(sp, c));
+  }
+
+  let n = 0;
+  const spans = chars.map((ch, i) => {
+    const s = document.createElement('span'), pc = document.createElement('span');
+    s.className = 'ch' + (ch === ' ' ? ' sp' : '');
+    pc.className = 'pc';
+    pc.textContent = ch === ' ' ? '' : ch;
+    s.appendChild(pc);
+    word.appendChild(s);
+    if (ch === ' ') return s;
+    const k = n++;
+    const trailingMark = i === chars.length - 1 && chars.length > 1 && /[.!?,]/.test(ch);
+    const st = pc.style;
+    const pick = arr => arr[k % arr.length];
+    let tilt = rnd(-5, 5);
+
+    if (tech === 'snips' || tech === 'torn' || tech === 'ransom') {
+      const p = tech === 'ransom' ? [...chipPal, K.paper, K.news, '#1E1E1E'][Math.floor(Math.random() * (chipPal.length + 3))] : pick(chipPal);
+      st.setProperty('--p', p);
+      st.setProperty('--i', inkOn(p, c));
+      st.setProperty('--clip', tech === 'torn' ? tornClip() : snipClip());
+      if (tech === 'ransom') {
+        const rf = RANSOM_FONTS[Math.floor(Math.random() * RANSOM_FONTS.length)];
+        st.fontFamily = rf.family; st.fontWeight = rf.weight || 400;
+        st.fontSize = rnd(.78, 1.04) + 'em';
+        if (Math.random() < .3) st.textTransform = Math.random() < .5 ? 'lowercase' : 'uppercase';
+        tilt = rnd(-9, 9);
+      }
+    } else if (tech === 'taped') {
+      const p = Math.random() < .6 ? K.paper : pick(chipPal);
+      st.setProperty('--p', p);
+      st.setProperty('--i', inkOn(p, c));
+      st.setProperty('--clip', snipClip());
+      s.style.setProperty('--tr', rnd(-14, 14) + 'deg');
+      tilt = rnd(-4, 4);
+    } else if (tech === 'strip') {
+      st.setProperty('--i', trailingMark ? K.tomato : (word.style.getPropertyValue('--strip-ink') || K.ink));
+      tilt = rnd(-2, 2);
+    } else {
+      const noWhite = (tech === 'sticker' || tech === 'crumpled') ? vis.filter(x => lum(x) < .8) : vis;
+      const fills = noWhite.length ? noWhite : [c.ui];
+      const p = trailingMark ? (fills.find(x => x !== pick(fills)) || c.ui) : pick(fills);
+      st.setProperty('--p', p);
+      if (tech === 'layered') {
+        const others = c.papers.filter(x => x !== p);
+        st.setProperty('--p2', others[k % others.length] || K.paper);
+        st.setProperty('--p3', others[(k + 1) % others.length] || K.ink);
+        tilt = rnd(-3, 3);
+      }
+      if (tech === 'crumpled') {
+        st.setProperty('--a1', rnd(95, 140) + 'deg');
+        st.setProperty('--a2', rnd(10, 60) + 'deg');
+      }
+      if (tech === 'pastel') tilt = rnd(-3, 3);
+    }
+    st.setProperty('--r', tilt.toFixed(1) + 'deg');
+    if (tech === 'crumpled' || tech === 'punched') s.style.setProperty('--cr', tilt.toFixed(1) + 'deg');
+    return s;
+  }).filter(s => !s.classList.contains('sp') || true);
+
+  fit();
+  const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  anims = spans.map((s, i) => calm
+    ? s.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 260, delay: i * 30, fill: 'both' })
+    : s.animate(v.frames(i, chars.length), { duration: v.dur, delay: i * v.stagger, fill: 'both' }));
+  document.getElementById('stage').classList.add('ready');
+  defEl.style.maxWidth = Math.max(240, word.getBoundingClientRect().width * 1.02) + 'px';
+  const e = lookup(input.value);
+  document.getElementById('said').textContent = input.value + (e ? ` ${e.pos} ${e.def}` : '');
+  if (strip) {   // the strip gets laid down first, like tape pulled off a roll
+    anims.push(strip.animate([
+      { transform: 'scaleX(0)', opacity: 1 },
+      { transform: 'scaleX(1.02)', offset: .8 },
+      { transform: 'scaleX(1)' },
+    ], { duration: 420, easing: 'cubic-bezier(.2,.8,.3,1)', fill: 'both' }));
+  }
+  freezeFromURL();
+  playSound(chars);
+  showDef(v, chars.length);
+  markSeen(input.value);
+  syncStar();
+}
+
+// definition slip drops in once the last letter has landed
+const defEl = document.getElementById('def');
+const defWrap = document.getElementById('defwrap');
+let defAnim = null;
+let defChars = [];
+// letters ink in one after another, words kept whole so the lines never reflow
+function inked(text, cls) {
+  const frag = document.createDocumentFragment();
+  text.split(/(\s+)/).forEach(part => {
+    if (/^\s+$/.test(part)) { frag.append(part); return; }
+    const w = document.createElement('span');
+    w.style.whiteSpace = 'nowrap';
+    [...part].forEach(ch => { const c = document.createElement('span'); c.className = 'ink'; c.textContent = ch; w.append(c); });
+    frag.append(w);
+  });
+  return frag;
+}
+function showDef(v, n) {
+  const entry = lookup(input.value);
+  if (defAnim) defAnim.cancel();
+  defChars.forEach(a => a.cancel()); defChars = [];
+  defEl.innerHTML = '';
+  if (!entry) return;
+  const em = document.createElement('em');
+  em.append(inked(entry.pos));
+  defEl.append(em, inked(entry.def));
+  const landed = Math.min((n - 1) * v.stagger + v.dur * Math.max(v.hit, .5), 1800);
+  const chars = [...defEl.querySelectorAll('.ink')];
+  const step = Math.max(12, Math.min(26, 1100 / chars.length));   // longer definitions write a little faster
+  defChars = chars.map((c, i) => c.animate([
+    { opacity: 0, transform: 'translateY(.08em) scale(.9)' },
+    { opacity: 1, transform: 'translateY(0) scale(1)' },
+  ], { duration: 160, delay: landed + i * step, easing: 'ease-out', fill: 'both' }));
+  defAnim = defWrap.animate([{ opacity: 1 }, { opacity: 1 }], { duration: 10, fill: 'both' });   // clears a sweep-out
+  if (params.has('at')) defChars.forEach(a => { a.pause(); a.currentTime = 9000; });
+  showPractice(entry, landed + chars.length * step + 180);
+}
+
+// ---------- use it in a sentence ----------
+const practice = document.getElementById('practice');
+const sent = document.getElementById('sent');
+const stampEl = document.getElementById('stamp');
+const nudge = document.getElementById('nudge');
+const exBtn = document.getElementById('exbtn');
+const exEl = document.getElementById('example');
+const STAMPS = ['nice.', 'got it.', 'yes!', 'nailed it.', 'perfect.', 'ooh, good.'];
+let practiceWord = null, practiceAnim = null, exChars = [];
+
+function autosize() { sent.style.height = 'auto'; sent.style.height = sent.scrollHeight + 'px'; }
+function showPractice(entry, delay) {
+  if (practiceAnim) practiceAnim.cancel();
+  if (!entry) { practice.hidden = true; practiceWord = null; return; }
+  practice.hidden = false;
+  practice.style.width = '';
+  if (practiceWord !== entry.word) {   // a new word starts a clean page; a replay keeps your draft
+    practiceWord = entry.word;
+    sent.value = '';
+    stampEl.hidden = true;
+    nudge.textContent = '';
+    exChars.forEach(a => a.cancel()); exChars = [];
+    exEl.innerHTML = '';
+    exBtn.hidden = !EXAMPLES.has(entry.word);
+  }
+  autosize();
+  practiceAnim = practice.animate([
+    { opacity: 0, transform: 'translateY(8px)' },
+    { opacity: 1, transform: 'translateY(0)' },
+  ], { duration: 380, delay: params.has('at') ? 0 : delay, easing: 'cubic-bezier(.2,.8,.3,1)', fill: 'both' });
+  if (params.has('at')) { practiceAnim.pause(); practiceAnim.currentTime = 9000; }
+}
+
+function stampThunk() {
+  if (!audio || audio.state !== 'running') return;
+  const t = audio.currentTime + .01;
+  noiseBurst(t, .09, 'lowpass', 260, .8, 1.6);
+  noiseBurst(t, .03, 'bandpass', 1400, 1.2, .5);
+}
+function checkIt() {
+  const text = sent.value.trim().replace(/\s+/g, ' ');
+  if (!text || !practiceWord) return;
+  const verdict = checkSentence(practiceWord, text);
+  if (verdict !== 'ok') {
+    stampEl.hidden = true;
+    nudge.textContent = verdict === 'short' ? 'make it a whole sentence.' : `use \u201C${practiceWord}\u201D in there.`;
+    nudge.animate([{ transform: 'translateX(0)' }, { transform: 'translateX(-5px)' }, { transform: 'translateX(4px)' }, { transform: 'translateX(0)' }], { duration: 280 });
+    return;
+  }
+  nudge.textContent = '';
+  const k = practiceWord.toLowerCase();
+  const list = sentences[k] || (sentences[k] = []);
+  if (!list.some(x => x.text === text)) list.push({ text, at: new Date().toISOString() });
+  try { localStorage.setItem(SENT_KEY, JSON.stringify(sentences)); } catch (e) {}
+  stampEl.textContent = STAMPS[Math.floor(Math.random() * STAMPS.length)];
+  stampEl.hidden = false;
+  stampEl.animate([
+    { transform: 'rotate(-4deg) scale(2.3)', opacity: 0 },
+    { transform: 'rotate(-12deg) scale(.94)', opacity: .95, offset: .55 },
+    { transform: 'rotate(-11deg) scale(1)', opacity: .9 },
+  ], { duration: 260, easing: 'cubic-bezier(.5,0,.6,1)' });
+  stampThunk();
+  dispatchEvent(new CustomEvent('knack:stamp'));
+  sent.blur();
+}
+sent.addEventListener('keydown', e => {
+  if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); checkIt(); }
+  if (e.key === 'Escape') sent.blur();
+});
+sent.addEventListener('input', () => {
+  autosize();
+  if (!stampEl.hidden) stampEl.hidden = true;   // editing un-stamps it
+  nudge.textContent = '';
+});
+sent.addEventListener('focus', () => document.body.classList.add('typing'));
+sent.addEventListener('blur', () => document.body.classList.remove('typing'));
+exBtn.addEventListener('click', () => {
+  const ex = EXAMPLES.get(practiceWord);
+  if (!ex) return;
+  exBtn.hidden = true;
+  const em = document.createElement('em');
+  em.textContent = 'e.g.';
+  exEl.innerHTML = '';
+  exEl.append(em, inked(ex));
+  const chars = [...exEl.querySelectorAll('.ink')];
+  exChars = chars.map((c, i) => c.animate([
+    { opacity: 0, transform: 'translateY(.08em) scale(.9)' },
+    { opacity: 1, transform: 'translateY(0) scale(1)' },
+  ], { duration: 160, delay: i * 18, easing: 'ease-out', fill: 'both' }));
+});
+// the on-screen keyboard eats the bottom of the screen; lift the stage clear of it
+if (window.visualViewport) visualViewport.addEventListener('resize', () => {
+  const kb = Math.max(0, innerHeight - visualViewport.height - visualViewport.offsetTop);
+  document.documentElement.style.setProperty('--kb', kb + 'px');
+});
+
+function freezeFromURL() {
+  if (!params.has('at')) return;
+  anims.forEach(a => { a.pause(); a.currentTime = parseFloat(params.get('at')) * 1000; });
+}
+
+// wait for the fonts so we never measure (or flash) the fallback
+let goSeq = 0;
+function go() {
+  const f = FONTS[state.font], my = ++goSeq;
+  const loads = [document.fonts.load(`${f.weight || 400} 1em ${f.family}`, input.value)];
+  if (TECHNIQUES[state.tech].name === 'ransom')
+    RANSOM_FONTS.forEach(r => loads.push(document.fonts.load(`${r.weight || 400} 1em ${r.family}`, input.value)));
+  Promise.all(loads.map(p => p.catch(() => {}))).then(() => { if (my === goSeq) play(); });
+}
+
+// ---------- sound ----------
+let audio = null, master = null, bus = null;
+function wakeAudio() {
+  if (!audio) {
+    audio = new AudioContext();
+    master = audio.createDynamicsCompressor();
+    master.connect(audio.destination);
+  }
+  if (audio.state === 'suspended') audio.resume();
+}
+function playSound(chars) {
+  if (!audio || params.has('at')) return;
+  if (audio.state !== 'running') { audio.resume().then(() => playSound(chars)); return; }
+  if (bus) {
+    const old = bus;
+    old.gain.setTargetAtTime(0, audio.currentTime, 0.02);
+    setTimeout(() => old.disconnect(), 300);
+  }
+  bus = audio.createGain();
+  bus.connect(master);
+  const v = VIBES[state.vibe], t0 = audio.currentTime + 0.02;
+  chars.forEach((ch, i) => {
+    if (ch === ' ') return;
+    const t = t0 + (i * v.stagger + v.dur * v.hit) / 1000;
+    TypeSound.hit(audio, bus, state.sound, t, i, chars.length, v.dur * v.hit / 1000);
+  });
+}
+['pointerdown', 'keydown'].forEach(e => addEventListener(e, wakeAudio, { capture: true }));
+
+// ---------- controls ----------
+// Every deck rolls on its own and nothing comes back within 10 rolls. The
+// smaller paper-kit decks (10-14 items) use a shorter window so each roll
+// still has at least 4 fresh picks.
+const NO_REPEAT = 10;
+const windowFor = k => Math.min(NO_REPEAT, DECKS[k].length - 4);
+const recent = Object.fromEntries(KEYS.map(k => [k, []]));
+
+function remember() {
+  for (const k of KEYS) {
+    const r = recent[k];
+    if (r[r.length - 1] !== state[k]) r.push(state[k]);
+    while (r.length > windowFor(k) - 1) r.shift();
+  }
+}
+function shuffle() {
+  remember();
+  for (const k of KEYS) {
+    const fresh = DECKS[k].map((_, i) => i).filter(i => !recent[k].includes(i));
+    state[k] = fresh[Math.floor(Math.random() * fresh.length)];
+  }
+  const w = nextWord();
+  sent.blur();
+  sweep();
+  rollDice(() => { input.value = display(w); go(); });
+}
+
+// scraps lift off the table and fly away, a little out of order
+function sweep() {
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  anims.forEach(a => a.cancel());
+  anims = [];
+  const pieces = [...word.querySelectorAll('.ch:not(.sp), .stripwrap')];
+  pieces.forEach((el, i) => {
+    const dx = (Math.random() - .3) * 40, r = (Math.random() - .5) * 50;
+    anims.push(el.animate([
+      { transform: 'translate(0,0) rotate(0deg)', opacity: 1, easing: 'cubic-bezier(.2,.8,.3,1)' },
+      { transform: `translate(${dx}%, -22%) rotate(${r * .4}deg)`, opacity: 1, offset: .3, easing: 'cubic-bezier(.55,0,.9,.45)' },
+      { transform: `translate(${dx * 3}%, 90%) rotate(${r}deg) scale(.85)`, opacity: 0 },
+    ], { duration: 420, delay: Math.random() * 60 + i * 10, fill: 'forwards' }));
+  });
+  if (defAnim) defAnim.cancel();
+  defChars.forEach(a => a.finish());
+  defAnim = defWrap.animate([
+    { opacity: 1, transform: 'translateY(0) rotate(0deg)' },
+    { opacity: 0, transform: 'translateY(16px) rotate(3deg)' },
+  ], { duration: 260, easing: 'ease-in', fill: 'forwards' });
+  if (!practice.hidden) {
+    if (practiceAnim) practiceAnim.cancel();
+    practiceAnim = practice.animate([{ opacity: 1 }, { opacity: 0, transform: 'translateY(12px)' }], { duration: 220, easing: 'ease-in', fill: 'forwards' });
+  }
+}
+
+// ---------- dice ----------
+const ROLL_MS = 820;
+Dice.init(document.querySelector('#dice canvas'), { paper: true });
+let landTimer = null;
+function rollDice(onLand) {
+  clearTimeout(landTimer);
+  Dice.roll(ROLL_MS);
+  landTimer = setTimeout(onLand, ROLL_MS * .68);
+  rustle();
+}
+
+// paper cubes: a soft rustle on the throw, dull card-stock taps on landing
+function noiseBurst(t, len, type, freq, q, gain) {
+  const src = audio.createBufferSource(), f = audio.createBiquadFilter(), g = audio.createGain();
+  const n = Math.floor(audio.sampleRate * len), buf = audio.createBuffer(1, n, audio.sampleRate);
+  const ch = buf.getChannelData(0);
+  for (let i = 0; i < n; i++) ch[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / n, 3) * (.6 + .4 * Math.random());
+  src.buffer = buf;
+  f.type = type; f.frequency.value = freq; f.Q.value = q;
+  g.gain.value = gain;
+  src.connect(f).connect(g).connect(master);
+  src.start(t);
+}
+function rustle() {
+  if (!audio || audio.state !== 'running') return;
+  const t0 = audio.currentTime;
+  for (let k = 0; k < 5; k++) noiseBurst(t0 + k * .05 + Math.random() * .02, .07, 'highpass', 2500 + Math.random() * 2000, .7, .12);
+  [.68, .71, .95, .98].forEach((f, k) =>
+    noiseBurst(t0 + ROLL_MS / 1000 * f + Math.random() * .01, .04, 'bandpass', 700 + Math.random() * 500, 1.6, k < 2 ? .9 : .45));
+}
+
+// ---------- views ----------
+let view = 'play';
+const ROOT = document.documentElement.style;
+function brandLook() {   // home and the dictionary always wear the kit's own colors
+  ROOT.setProperty('--bg', K.kraft); ROOT.setProperty('--ui', K.ink);
+  ROOT.setProperty('--pos', K.tomato); ROOT.setProperty('--fiber', .55);
+  ROOT.setProperty('--shadow', 'rgba(40,26,12,.38)');
+  Dice.setColors(K.tomato, K.blue, K.paper);
+}
+function setView(v) {
+  if (v === view) return;
+  const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (document.startViewTransition && !calm && !params.has('at')) {
+    document.startViewTransition(() => applyView(v));
+    return;
+  }
+  applyView(v);
+}
+function applyView(v) {
+  view = v;
+  document.body.dataset.view = v;
+  sent.blur();
+  if (v === 'play') { go(); return; }
+  brandLook();
+  if (v === 'home') showHome();
+  if (v === 'dict') showDict();
+}
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-go]');
+  if (b) { b.blur(); setView(b.dataset.go); }
+});
+
+// ---------- home ----------
+const counts = () => ({ met: seen.size, used: Object.values(sentences).filter(l => l.length).length, star: favs.length });
+let titleBuilt = false;
+function showHome() {
+  const t = document.getElementById('htitle'), c = counts();
+  document.getElementById('hcount').textContent = c.met ? `${c.met}` : '';
+  document.getElementById('hstats').textContent = c.met
+    ? `you've met ${c.met} word${c.met === 1 ? '' : 's'}${c.used ? ` and used ${c.used} in a sentence` : ''}.`
+    : '';
+  if (!titleBuilt) {   // "Knack.", cut from the kit
+    titleBuilt = true;
+    t.className = 't-snips';
+    const cols = [K.tomato, K.blue, K.sun, K.paper];
+    let k = 0;
+    ['Knack.'].forEach((wd, wi) => {
+      if (wi) { const g = document.createElement('span'); g.className = 'gap'; t.appendChild(g); }
+      const grp = document.createElement('span'); grp.className = 'grp';
+      [...wd].forEach(ch => {
+        const s = document.createElement('span'), pc = document.createElement('span');
+        s.className = 'ch'; pc.className = 'pc'; pc.textContent = ch;
+        const p = (ch === '&' || ch === '.') ? K.paper : cols[k++ % cols.length];
+        pc.style.setProperty('--p', p);
+        pc.style.setProperty('--i', ch === '.' ? K.tomato : (ch === '&' ? K.tomato : inkOn(p, PAPERS[0])));
+        pc.style.setProperty('--clip', snipClip());
+        pc.style.setProperty('--r', rnd(-6, 6).toFixed(1) + 'deg');
+        s.appendChild(pc); grp.appendChild(s);
+      });
+      t.appendChild(grp);
+    });
+  }
+  const v = VIBES[0], letters = [...t.querySelectorAll('.ch')];
+  letters.forEach((s, i) => {
+    const a = s.animate(v.frames(i, letters.length), { duration: v.dur, delay: 150 + i * v.stagger, fill: 'both' });
+    if (params.has('at')) { a.pause(); a.currentTime = 9000; }
+  });
+}
+function startPlay() {   // a fresh word, dealt with a real roll
+  document.body.dataset.view = 'play'; view = 'play';
+  shuffle();
+}
+document.getElementById('startbtn').addEventListener('click', startPlay);
+window.appShake = () => (view === 'play' ? shuffle() : startPlay());
+
+// ---------- the dictionary ----------
+let dictFilter = 'all';
+const LETTER_COLS = [K.tomato, K.blue, K.sun, K.navy, K.orange];
+const sortKey = w => normText(w);
+const ALPHA = VOCAB.slice().sort((a, b) => sortKey(a.word).localeCompare(sortKey(b.word)));
+function showDict() {
+  const c = counts(), pct = Math.round(c.met / VOCAB.length * 1000) / 10;
+  document.querySelector('.meter i').style.setProperty('--tclip', stripClip());
+  document.querySelector('.meter i').style.width = Math.max(c.met ? 1.5 : 0, pct) + '%';
+  document.getElementById('dstat').innerHTML =
+    `<b>${c.met}</b> of ${VOCAB.length.toLocaleString()} words met · <b>${c.used}</b> used in a sentence · <b>${c.star}</b> starred` +
+    `<br>this dictionary is ${pct}% written`;
+  renderEntries();
+  document.getElementById('dict').scrollTop = 0;
+}
+function renderEntries() {
+  const box = document.getElementById('entries'), thumbs = document.querySelector('.thumbs');
+  const favSet = new Set(favs.map(f => f.word.toLowerCase()));
+  const keep = v => {
+    const k = v.word.toLowerCase();
+    if (dictFilter === 'met') return seen.has(k);
+    if (dictFilter === 'used') return (sentences[k] || []).length > 0;
+    if (dictFilter === 'star') return favSet.has(k);
+    return true;
+  };
+  box.innerHTML = ''; thumbs.innerHTML = '';
+  const groups = new Map();
+  ALPHA.filter(keep).forEach(v => {
+    const L = sortKey(v.word)[0].toUpperCase();
+    if (!groups.has(L)) groups.set(L, []);
+    groups.get(L).push(v);
+  });
+  if (!groups.size) {
+    const p = document.createElement('p');
+    p.className = 'dempty';
+    p.textContent = dictFilter === 'used' ? 'Use a word in a sentence and it gets written in here.'
+      : dictFilter === 'star' ? 'Star a word and it shows up here.' : 'Roll the dice to meet your first word.';
+    box.appendChild(p);
+  }
+  let li = 0;
+  for (const [L, list] of groups) {
+    const h = document.createElement('div');
+    h.className = 'letter'; h.id = 'L-' + L;
+    const met = list.filter(v => seen.has(v.word.toLowerCase())).length;
+    h.innerHTML = `<b style="--lc:${LETTER_COLS[li % LETTER_COLS.length]};--lr:${rnd(-6, 6).toFixed(1)}deg">${L}</b><span></span><small>${met} / ${list.length}</small>`;
+    box.appendChild(h);
+    li++;
+    const g = document.createElement('div'); g.className = 'lgroup';
+    list.forEach(v => g.appendChild(entryEl(v, favSet)));
+    box.appendChild(g);
+  }
+  'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('').forEach((L, i) => {
+    const b = document.createElement('button');
+    b.textContent = L;
+    b.style.setProperty('--tc', LETTER_COLS[i % LETTER_COLS.length]);
+    b.disabled = !groups.has(L);
+    b.setAttribute('aria-label', 'Jump to ' + L);
+    b.addEventListener('click', () => {
+      const el = document.getElementById('L-' + L), dict = document.getElementById('dict');
+      const off = matchMedia('(max-width: 760px)').matches ? 70 : 20;
+      dict.scrollTo({ top: el.getBoundingClientRect().top - dict.getBoundingClientRect().top + dict.scrollTop - off, behavior: 'smooth' });
+    });
+    thumbs.appendChild(b);
+  });
+}
+function entryEl(v, favSet) {
+  const k = v.word.toLowerCase(), isMet = seen.has(k), mine = sentences[k] || [];
+  const el = document.createElement('article');
+  el.className = 'entry' + (isMet ? '' : ' unmet');
+  el.tabIndex = 0;
+  const h = document.createElement('h3');
+  h.textContent = v.word;
+  el.appendChild(h);
+  if (isMet) {
+    if (favSet.has(k)) { const st = document.createElement('span'); st.className = 'star'; st.textContent = '\u2605'; h.appendChild(st); }
+    const em = document.createElement('em'); em.textContent = v.pos;
+    const d = document.createElement('span'); d.className = 'd'; d.textContent = v.def + '.';
+    el.append(em, d);
+    if (mine.length) {
+      const u = document.createElement('span'); u.className = 'used'; u.textContent = 'used';
+      el.appendChild(u);
+      mine.slice().reverse().forEach(x => {
+        const m = document.createElement('span'); m.className = 'mine'; m.textContent = `\u201C${x.text}\u201D`;
+        el.appendChild(m);
+      });
+    }
+    el.setAttribute('aria-label', `${v.word}, ${v.pos} ${v.def}`);
+  } else {
+    el.setAttribute('aria-label', `${v.word}, not met yet`);
+  }
+  const open = () => {
+    const f = favs.find(x => x.word.toLowerCase() === k);
+    if (f && f.look) KEYS.forEach(kk => { if (f.look[kk] < DECKS[kk].length) state[kk] = f.look[kk]; });
+    input.value = titleCase(v.word) + '.';
+    setView('play');
+  };
+  el.addEventListener('click', open);
+  el.addEventListener('keydown', e => { if (e.key === 'Enter') open(); });
+  return el;
+}
+document.querySelector('.dfilters').addEventListener('click', e => {
+  const b = e.target.closest('button[data-f]');
+  if (!b) return;
+  dictFilter = b.dataset.f;
+  document.querySelectorAll('.dfilters button').forEach(x => x.setAttribute('aria-selected', x === b));
+  renderEntries();
+});
+
+// ---------- input ----------
+const diceBtn = document.getElementById('dice');
+diceBtn.addEventListener('click', () => { diceBtn.blur(); view === 'play' ? shuffle() : startPlay(); });
+addEventListener('keydown', e => {
+  if (e.metaKey || e.ctrlKey || e.altKey) return;
+  if (e.target === sent) return;
+  if (view === 'home') { if (e.code === 'Space' || e.key === 'Enter') { e.preventDefault(); startPlay(); } return; }
+  if (view === 'dict') { if (e.key === 'Escape') setView('play'); return; }
+  if (e.code === 'Space' && !e.shiftKey) { e.preventDefault(); shuffle(); return; }
+  if (e.key === 'Enter') { go(); return; }
+  if (e.key === 'Backspace') { e.preventDefault(); input.value = [...input.value].slice(0, -1).join(''); go(); return; }
+  const ch = e.key === ' ' ? ' ' : e.key;
+  if (ch.length === 1 && [...input.value].length < 16) { input.value += ch; go(); }
+});
+word.addEventListener('click', go);
+
+readHash();
+readNames();
+applyLook();
+const startView = params.get('view') || ((/^#\d/.test(location.hash) || params.has('at') || params.has('tech')) ? 'play' : 'home');
+document.body.dataset.view = 'play';
+document.fonts.ready.then(() => { if (startView === 'play') go(); else setView(startView); });
+</script>
+<script>if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js');</script>
+</body>
+</html>

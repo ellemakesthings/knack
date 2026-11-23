@@ -1,0 +1,45 @@
+const CACHE = 'knack-2904813fab';
+const FILES = ['./',
+  'assets/fiber.png',
+  'assets/tape.png',
+  'dice.js',
+  'examples.js',
+  'fonts.css',
+  'fonts/AbrilFatface-400.woff2',
+  'fonts/ArchivoBlack-400.woff2',
+  'fonts/BagelFatOne-400.woff2',
+  'fonts/BowlbyOne-400.woff2',
+  'fonts/Caprasimo-400.woff2',
+  'fonts/Caveat-500.woff2',
+  'fonts/Caveat-700.woff2',
+  'fonts/Chango-400.woff2',
+  'fonts/CherryBombOne-400.woff2',
+  'fonts/Coiny-400.woff2',
+  'fonts/CourierPrime-700.woff2',
+  'fonts/DynaPuff-700.woff2',
+  'fonts/Fredoka-700.woff2',
+  'fonts/LilitaOne-400.woff2',
+  'fonts/Limelight-400.woff2',
+  'fonts/LondrinaSolid-900.woff2',
+  'fonts/LuckiestGuy-400.woff2',
+  'fonts/PlayfairDisplay-900.woff2',
+  'fonts/RammettoOne-400.woff2',
+  'fonts/Rye-400.woff2',
+  'fonts/Shrikhand-400.woff2',
+  'fonts/Sniglet-800.woff2',
+  'fonts/TitanOne-400.woff2',
+  'icons/apple-touch-icon.png',
+  'icons/icon-192.png',
+  'icons/icon-512.png',
+  'index.html',
+  'manifest.webmanifest',
+  'sound.js',
+  'three.min.js',
+  'words.js',
+];
+self.addEventListener('install', e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting())));
+self.addEventListener('activate', e => e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())));
+self.addEventListener('fetch', e => {
+  if (e.request.method !== 'GET') return;
+  e.respondWith(caches.match(e.request, { ignoreSearch: true }).then(r => r || fetch(e.request)));
+});
