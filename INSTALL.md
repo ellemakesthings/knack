@@ -1,5 +1,19 @@
 # Install guide
 
+## Get it
+
+Play it in your browser right now: **https://code-sketches-cyan.vercel.app/knack/play/**
+
+Or run your own copy. You need `git` and Python 3 (already on every Mac):
+
+```sh
+git clone https://github.com/ellemakesthings/knack.git
+cd knack/browser
+python3 -m http.server 8000
+```
+
+Then open **http://localhost:8000**. (Knack also works if you just double-click `browser/index.html`.)
+
 There's nothing to install. Knack is a folder of web files (`browser/`) that runs in any modern browser on a phone, tablet or computer. It doesn't need an internet connection.
 
 ## On your computer
@@ -32,7 +46,7 @@ It opens full screen with the Knack icon. After the first visit it works offline
 ### Option B: from your Mac on the same Wi-Fi (for a quick try)
 
 ```sh
-cd ~/Desktop/"Code Sketches"/"002 - Knack"/browser
+cd knack/browser
 python3 -m http.server 8000
 ```
 
@@ -44,12 +58,7 @@ Offline mode and home-screen install need a real `https://` address (Option A). 
 
 If you change anything in `browser/`, re-upload the folder. The offline cache sees the change and phones pick up the new version on their next visit (sometimes it takes a second launch).
 
-The original working project is `~/Desktop/shyt/Studio/type-toy/paper/`. To make a fresh copy of this folder from it, run:
-
-```sh
-cd ~/Desktop/shyt/Studio/type-toy/paper
-./export-web.sh ~/Desktop/"Code Sketches"/"002 - Knack"/browser
-```
+`browser/` is plain HTML, CSS and JavaScript with no build step, so edit the files directly. When you change something, also change the `CACHE` name at the top of `browser/sw.js` so installed copies pick up the update.
 
 ## Troubleshooting
 
