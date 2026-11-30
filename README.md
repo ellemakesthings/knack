@@ -6,6 +6,8 @@ Knack is a word toy made of cut paper. Roll two dice and a new vocabulary word t
 
 ![Knack on a phone: home, a roll, the dictionary](screenshots/knack-phone.png)
 
+**Watch the walkthrough:** [reels/Knack walkthrough.mp4](reels/Knack%20walkthrough.mp4) (vertical, with voiceover).
+
 ## What it does
 
 - **Roll the dice.** Two real 3D paper dice (three.js) tumble and land, then the old word gets swept off and a new one drops in.
